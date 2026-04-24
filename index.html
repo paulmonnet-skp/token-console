@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Token Budget Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: #2a2a3d;
+    --accent: #7c6aff;
+    --accent2: #ff6a9d;
+    --accent3: #6affd4;
+    --text: #e8e8f0;
+    --muted: #6b6b88;
+    --haiku: #6affd4;
+    --sonnet: #7c6aff;
+    --opus: #ff6a9d;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      linear-gradient(rgba(124,106,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,106,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 48px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    margin-bottom: 52px;
+    position: relative;
+  }
+
+  .badge {
+    display: inline-block;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent3);
+    border: 1px solid rgba(106,255,212,0.3);
+    padding: 4px 12px;
+    border-radius: 2px;
+    margin-bottom: 20px;
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--text) 30%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 12px;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 400;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* Model selector */
+  .model-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 40px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+  }
+
+  .model-btn {
+    flex: 1;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    transition: all 0.2s;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .model-btn.active[data-model="haiku"] {
+    background: rgba(106,255,212,0.12);
+    color: var(--haiku);
+    border: 1px solid rgba(106,255,212,0.25);
+  }
+  .model-btn.active[data-model="sonnet"] {
+    background: rgba(124,106,255,0.12);
+    color: var(--sonnet);
+    border: 1px solid rgba(124,106,255,0.25);
+  }
+  .model-btn.active[data-model="opus"] {
+    background: rgba(255,106,157,0.12);
+    color: var(--opus);
+    border: 1px solid rgba(255,106,157,0.25);
+  }
+
+  .model-price {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    opacity: 0.7;
+    display: block;
+    margin-top: 2px;
+  }
+
+  /* Grid layout */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .grid-3 {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    transition: border-color 0.2s;
+  }
+
+  .card:hover {
+    border-color: rgba(124,106,255,0.3);
+  }
+
+  .card-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .emoji { font-size: 20px; }
+
+  /* Sliders */
+  .field {
+    margin-bottom: 20px;
+  }
+
+  .field-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+  }
+
+  .field-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .field-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--accent);
+    min-width: 60px;
+    text-align: right;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    transition: transform 0.15s;
+    box-shadow: 0 0 0 3px rgba(124,106,255,0.2);
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+  }
+
+  .field-hint {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Token breakdown */
+  .token-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 13px;
+  }
+
+  .token-row:last-child { border-bottom: none; }
+
+  .token-label { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 11px; }
+  .token-val { font-family: 'DM Mono', monospace; font-weight: 500; }
+
+  .token-val.input { color: var(--accent3); }
+  .token-val.output { color: var(--accent2); }
+  .token-val.cost { color: var(--accent); }
+
+  /* Cost cards */
+  .cost-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .cost-model {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .cost-model.haiku { color: var(--haiku); }
+  .cost-model.sonnet { color: var(--sonnet); }
+  .cost-model.opus { color: var(--opus); }
+
+  .cost-amount {
+    font-family: 'DM Mono', monospace;
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .cost-period {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Total summary */
+  .total-card {
+    background: linear-gradient(135deg, rgba(124,106,255,0.08), rgba(255,106,157,0.05));
+    border: 1px solid rgba(124,106,255,0.25);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .total-label {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+  }
+
+  .total-amount {
+    font-size: 48px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1;
+  }
+
+  .total-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 200px;
+  }
+
+  .total-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+  }
+
+  .total-row .tl { color: var(--muted); }
+  .total-row .tv { color: var(--text); }
+
+  /* Annuel callout */
+  .annual-pill {
+    background: rgba(106,255,212,0.08);
+    border: 1px solid rgba(106,255,212,0.2);
+    border-radius: 6px;
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    margin-bottom: 32px;
+  }
+
+  .annual-pill .al { color: var(--muted); }
+  .annual-pill .av { color: var(--accent3); font-weight: 500; }
+
+  /* Use case tabs */
+  .use-case-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+
+  .uc-tab {
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .uc-tab.active {
+    background: rgba(124,106,255,0.12);
+    color: var(--accent);
+    border-color: rgba(124,106,255,0.3);
+  }
+
+  /* Insight box */
+  .insight {
+    background: rgba(124,106,255,0.06);
+    border-left: 2px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 0 6px 6px 0;
+    margin-top: 16px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .insight strong { color: var(--accent); }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr; }
+    .total-card { flex-direction: column; }
+    .model-btn .model-price { display: none; }
+  }
+
+  /* Animate in */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card, .total-card, .annual-pill {
+    animation: fadeUp 0.4s ease both;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+    margin-top: 32px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="badge">⚡ Claude API · Marketing Automation</div>
+    <h1>Token Budget<br>Calculator</h1>
+    <p class="subtitle">Make · Cargo · Claude Console — estimez votre budget mensuel</p>
+  </header>
+
+  <!-- Model selector -->
+  <div class="section-title">Modèle sélectionné</div>
+  <div class="model-bar">
+    <button class="model-btn active" data-model="haiku" onclick="setModel('haiku', this)">
+      Haiku 4.5
+      <span class="model-price">$1 in · $5 out /MTok</span>
+    </button>
+    <button class="model-btn" data-model="sonnet" onclick="setModel('sonnet', this)">
+      Sonnet 4.6
+      <span class="model-price">$3 in · $15 out /MTok</span>
+    </button>
+    <button class="model-btn" data-model="opus" onclick="setModel('opus', this)">
+      Opus 4.7
+      <span class="model-price">$5 in · $25 out /MTok</span>
+    </button>
+  </div>
+
+  <!-- Use cases config -->
+  <div class="section-title">Volume mensuel par use case</div>
+  <div class="grid">
+
+    <!-- Email -->
+    <div class="card">
+      <div class="card-title"><span class="emoji">✉️</span> Emails outreach</div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Nombre d'emails / mois</span>
+          <span class="field-val" id="email-vol-val">500</span>
+        </div>
+        <input type="range" min="0" max="5000" step="50" value="500" oninput="update('email-vol', this.value)">
+        <div class="field-hint">≈ tokens input: 350 · output: 250 par email</div>
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Personnalisation (prompt enrichi)</span>
+          <span class="field-val" id="email-rich-val">Moyen</span>
+        </div>
+        <input type="range" min="1" max="3" step="1" value="2" oninput="update('email-rich', this.value)">
+        <div class="field-hint">Faible (200 tok) · Moyen (350) · Élevé (600)</div>
+      </div>
+
+      <div class="token-row">
+        <span class="token-label">Tokens input / mois</span>
+        <span class="token-val input" id="email-in">—</span>
+      </div>
+      <div class="token-row">
+        <span class="token-label">Tokens output / mois</span>
+        <span class="token-val output" id="email-out">—</span>
+      </div>
+      <div class="token-row">
+        <span class="token-label">Coût estimé</span>
+        <span class="token-val cost" id="email-cost">—</span>
+      </div>
+    </div>
+
+    <!-- LinkedIn -->
+    <div class="card">
+      <div class="card-title"><span class="emoji">💼</span> Posts LinkedIn</div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Nombre de posts / mois</span>
+          <span class="field-val" id="linkedin-vol-val">20</span>
+        </div>
+        <input type="range" min="0" max="200" step="5" value="20" oninput="update('linkedin-vol', this.value)">
+        <div class="field-hint">≈ tokens input: 450 · output: 380 par post</div>
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Longueur du contenu</span>
+          <span class="field-val" id="linkedin-len-val">Standard</span>
+        </div>
+        <input type="range" min="1" max="3" step="1" value="2" oninput="update('linkedin-len', this.value)">
+        <div class="field-hint">Court (250 tok) · Standard (380) · Long (600)</div>
+      </div>
+
+      <div class="token-row">
+        <span class="token-label">Tokens input / mois</span>
+        <span class="token-val input" id="linkedin-in">—</span>
+      </div>
+      <div class="token-row">
+        <span class="token-label">Tokens output / mois</span>
+        <span class="token-val output" id="linkedin-out">—</span>
+      </div>
+      <div class="token-row">
+        <span class="token-label">Coût estimé</span>
+        <span class="token-val cost" id="linkedin-cost">—</span>
+      </div>
+    </div>
+
+    <!-- Web search -->
+    <div class="card">
+      <div class="card-title"><span class="emoji">🔍</span> Recherches web (Make)</div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Nombre de recherches / mois</span>
+          <span class="field-val" id="search-vol-val">200</span>
+        </div>
+        <input type="range" min="0" max="2000" step="25" value="200" oninput="update('search-vol', this.value)">
+        <div class="field-hint">≈ tokens input: 900 · output: 450 par requête</div>
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Complexité d'analyse</span>
+          <span class="field-val" id="search-depth-val">Moyenne</span>
+        </div>
+        <input type="range" min="1" max="3" step="1" value="2" oninput="update('search-depth', this.value)">
+        <div class="field-hint">Légère (500 tok) · Moyenne (900) · Profonde (1500)</div>
+      </div>
+
+      <div class="token-row">
+        <span class="token-label">Tokens input / mois</span>
+        <span class="token-val input" id="search-in">—</span>
+      </div>
+      <div class="token-row">
+        <span class="token-label">Tokens output / mois</span>
+        <span class="token-val output" id="search-out">—</span>
+      </div>
+      <div class="token-row">
+        <span class="token-label">Coût estimé</span>
+        <span class="token-val cost" id="search-cost">—</span>
+      </div>
+    </div>
+
+    <!-- Custom -->
+    <div class="card">
+      <div class="card-title"><span class="emoji">⚙️</span> Autres automatisations</div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Nombre d'appels API / mois</span>
+          <span class="field-val" id="custom-vol-val">100</span>
+        </div>
+        <input type="range" min="0" max="3000" step="50" value="100" oninput="update('custom-vol', this.value)">
+        <div class="field-hint">Toutes autres tâches Cargo / Make</div>
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Taille moyenne (tokens input)</span>
+          <span class="field-val" id="custom-in-val">500 tok</span>
+        </div>
+        <input type="range" min="100" max="4000" step="100" value="500" oninput="update('custom-in', this.value)">
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-name">Taille moyenne (tokens output)</span>
+          <span class="field-val" id="custom-out-val">300 tok</span>
+        </div>
+        <input type="range" min="100" max="4000" step="100" value="300" oninput="update('custom-out', this.value)">
+      </div>
+
+      <div class="token-row">
+        <span class="token-label">Coût estimé</span>
+        <span class="token-val cost" id="custom-cost">—</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Total -->
+  <div class="section-title">Budget total</div>
+
+  <div class="total-card">
+    <div>
+      <div class="total-label" id="total-model-label">Haiku 4.5 — coût mensuel estimé</div>
+      <div class="total-amount" id="total-amount">$0.00</div>
+    </div>
+    <div class="total-breakdown">
+      <div class="total-row"><span class="tl">Tokens input / mois</span><span class="tv" id="sum-in">—</span></div>
+      <div class="total-row"><span class="tl">Tokens output / mois</span><span class="tv" id="sum-out">—</span></div>
+      <div class="total-row"><span class="tl">Coût input</span><span class="tv" id="sum-cost-in">—</span></div>
+      <div class="total-row"><span class="tl">Coût output</span><span class="tv" id="sum-cost-out">—</span></div>
+    </div>
+  </div>
+
+  <div class="annual-pill">
+    <span class="al">📅 Projection annuelle (×12)</span>
+    <span class="av" id="annual-amount">—</span>
+  </div>
+
+  <!-- Comparaison modèles -->
+  <div class="section-title">Comparaison tous modèles (même volume)</div>
+  <div class="grid grid-3">
+    <div class="cost-card">
+      <div class="cost-model haiku">Haiku 4.5</div>
+      <div class="cost-amount" id="cmp-haiku">—</div>
+      <div class="cost-period">/ mois · le plus économique</div>
+    </div>
+    <div class="cost-card">
+      <div class="cost-model sonnet">Sonnet 4.6</div>
+      <div class="cost-amount" id="cmp-sonnet">—</div>
+      <div class="cost-period">/ mois · équilibre qualité</div>
+    </div>
+    <div class="cost-card">
+      <div class="cost-model opus">Opus 4.7</div>
+      <div class="cost-amount" id="cmp-opus">—</div>
+      <div class="cost-period">/ mois · max intelligence</div>
+    </div>
+  </div>
+
+  <div class="insight" id="insight-text"></div>
+
+</div>
+
+<script>
+  // State
+  const state = {
+    model: 'haiku',
+    'email-vol': 500,
+    'email-rich': 2,
+    'linkedin-vol': 20,
+    'linkedin-len': 2,
+    'search-vol': 200,
+    'search-depth': 2,
+    'custom-vol': 100,
+    'custom-in': 500,
+    'custom-out': 300,
+  };
+
+  const pricing = {
+    haiku:  { in: 1,  out: 5  },
+    sonnet: { in: 3,  out: 15 },
+    opus:   { in: 5,  out: 25 },
+  };
+
+  const labelMap = {
+    'email-rich': ['Faible', 'Moyen', 'Élevé'],
+    'linkedin-len': ['Court', 'Standard', 'Long'],
+    'search-depth': ['Légère', 'Moyenne', 'Profonde'],
+  };
+
+  function update(key, val) {
+    val = parseFloat(val);
+    state[key] = val;
+
+    // Update display value
+    const el = document.getElementById(key + '-val');
+    if (el) {
+      if (labelMap[key]) {
+        el.textContent = labelMap[key][val - 1];
+      } else if (key === 'custom-in' || key === 'custom-out') {
+        el.textContent = val + ' tok';
+      } else {
+        el.textContent = Math.round(val).toLocaleString('fr-FR');
+      }
+    }
+
+    recalc();
+  }
+
+  function setModel(model, btn) {
+    state.model = model;
+    document.querySelectorAll('.model-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    recalc();
+  }
+
+  // Token estimates
+  function getEmailTokens() {
+    const richMap = [200, 350, 600];
+    const inTok = richMap[state['email-rich'] - 1];
+    const outTok = 250;
+    return { in: inTok, out: outTok };
+  }
+
+  function getLinkedinTokens() {
+    const lenMap = [250, 380, 600];
+    const inTok = 450;
+    const outTok = lenMap[state['linkedin-len'] - 1];
+    return { in: inTok, out: outTok };
+  }
+
+  function getSearchTokens() {
+    const depthMap = { in: [500, 900, 1500], out: [250, 450, 700] };
+    const i = state['search-depth'] - 1;
+    return { in: depthMap.in[i], out: depthMap.out[i] };
+  }
+
+  function calcCost(inTok, outTok, model) {
+    const p = pricing[model];
+    return (inTok / 1_000_000) * p.in + (outTok / 1_000_000) * p.out;
+  }
+
+  function fmt(n) {
+    if (n < 0.01) return '$' + n.toFixed(4);
+    return '$' + n.toFixed(2);
+  }
+
+  function fmtTok(n) {
+    if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + 'M';
+    if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+    return Math.round(n).toString();
+  }
+
+  function recalc() {
+    const m = state.model;
+
+    // Email
+    const eT = getEmailTokens();
+    const eVol = state['email-vol'];
+    const eIn = eT.in * eVol;
+    const eOut = eT.out * eVol;
+    const eCost = calcCost(eIn, eOut, m);
+    document.getElementById('email-in').textContent = fmtTok(eIn);
+    document.getElementById('email-out').textContent = fmtTok(eOut);
+    document.getElementById('email-cost').textContent = fmt(eCost);
+
+    // LinkedIn
+    const lT = getLinkedinTokens();
+    const lVol = state['linkedin-vol'];
+    const lIn = lT.in * lVol;
+    const lOut = lT.out * lVol;
+    const lCost = calcCost(lIn, lOut, m);
+    document.getElementById('linkedin-in').textContent = fmtTok(lIn);
+    document.getElementById('linkedin-out').textContent = fmtTok(lOut);
+    document.getElementById('linkedin-cost').textContent = fmt(lCost);
+
+    // Search
+    const sT = getSearchTokens();
+    const sVol = state['search-vol'];
+    const sIn = sT.in * sVol;
+    const sOut = sT.out * sVol;
+    const sCost = calcCost(sIn, sOut, m);
+    document.getElementById('search-in').textContent = fmtTok(sIn);
+    document.getElementById('search-out').textContent = fmtTok(sOut);
+    document.getElementById('search-cost').textContent = fmt(sCost);
+
+    // Custom
+    const cVol = state['custom-vol'];
+    const cIn = state['custom-in'] * cVol;
+    const cOut = state['custom-out'] * cVol;
+    const cCost = calcCost(cIn, cOut, m);
+    document.getElementById('custom-cost').textContent = fmt(cCost);
+
+    // Total
+    const totalIn = eIn + lIn + sIn + cIn;
+    const totalOut = eOut + lOut + sOut + cOut;
+    const totalCostIn = (totalIn / 1_000_000) * pricing[m].in;
+    const totalCostOut = (totalOut / 1_000_000) * pricing[m].out;
+    const total = totalCostIn + totalCostOut;
+
+    const modelNames = { haiku: 'Haiku 4.5', sonnet: 'Sonnet 4.6', opus: 'Opus 4.7' };
+    document.getElementById('total-model-label').textContent = modelNames[m] + ' — coût mensuel estimé';
+    document.getElementById('total-amount').textContent = fmt(total);
+    document.getElementById('sum-in').textContent = fmtTok(totalIn);
+    document.getElementById('sum-out').textContent = fmtTok(totalOut);
+    document.getElementById('sum-cost-in').textContent = fmt(totalCostIn);
+    document.getElementById('sum-cost-out').textContent = fmt(totalCostOut);
+    document.getElementById('annual-amount').textContent = fmt(total * 12) + ' / an';
+
+    // Comparison
+    const tH = calcCost(totalIn, totalOut, 'haiku');
+    const tS = calcCost(totalIn, totalOut, 'sonnet');
+    const tO = calcCost(totalIn, totalOut, 'opus');
+    document.getElementById('cmp-haiku').textContent = fmt(tH);
+    document.getElementById('cmp-sonnet').textContent = fmt(tS);
+    document.getElementById('cmp-opus').textContent = fmt(tO);
+
+    // Insight
+    const saving = tS - tH;
+    const ratio = tS > 0 ? ((saving / tS) * 100).toFixed(0) : 0;
+    document.getElementById('insight-text').innerHTML =
+      `💡 <strong>Recommandation :</strong> Haiku 4.5 vous fait économiser <strong>${fmt(saving)}/mois</strong> vs Sonnet 4.6 (${ratio}% de moins). ` +
+      `Pour vos emails en volume et recherches Make répétitives, Haiku est suffisant. ` +
+      `Réservez Sonnet pour les posts LinkedIn et contenus à forte valeur brand.`;
+  }
+
+  // Init
+  recalc();
+</script>
+</body>
+</html>
